@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inline PreTeXt Notes</title>
+    
+    <script>
+    MathJax = {
+      tex: { inlineMath: [['$', '$']], displayMath: [['$$', '$$']] },
+      svg: { fontCache: 'global' }
+    };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 15px;
+            background-color: #f9f9fb;
+        }
+        .instructions {
+            font-size: 13px;
+            color: #666;
+            margin-bottom: 15px;
+            padding: 8px;
+            background: #f0f0f4;
+            border-radius: 4px;
+        }
+        #notebook {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #e1e1e8;
+            min-height: 250px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+        }
+        /* Style for each individual line of text */
+        .note-line {
+            min-height: 1.6em;
+            margin: 4px 0;
+            padding: 4px 8px;
+            border-radius: 4px;
+            outline: none;
+            border-left: 3px solid transparent;
+            transition: background 0.1s ease;
+        }
+        /* Active line being typed into */
+        .note-line.editing {
+            border-left-color: #0066cc;
+            background-color: #fafcff;
+        }
+        /* Rendered lines that can be clicked to edit */
+        .note-line.rendered {
+            cursor: text;
+        }
+        .note-line.rendered:hover {
+            background-color: #f4f4f6;
+        }
+        /* Placeholder styling for the very first line */
+        .note-line:empty::before {
+            content: "Click here to start taking notes... Use $e^{i\\pi} + 1 = 0$";
+            color: #aaa;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="instructions">
+        <strong>Inline Notepad:</strong> Type text and math naturally. Press <strong>Enter</strong> to render a line. Click any rendered line to edit it again.
+    </div>
+
+    <div id="notebook">
+        <div class="note-line editing" contenteditable="true"></div>
+    </div>
+
+    <script>
+        const notebook = document.getElementById('notebook');
+
+        // Function 1: Lock the line and compile the LaTeX
+        function renderLine(line) {
+            if (!line.classList.contains('editing')) return;
+            
+            const rawText = line.innerText.trim();
+            
+            // Save the raw plain text into the HTML element's memory
+            line.dataset.raw = line.innerText; 
+            
+            line.classList.remove('editing');
+            line.classList.add('rendered');
+            line.setAttribute('contenteditable', 'false');
+            
+            // Fire MathJax on just this specific line
+            if (window.MathJax && rawText.length > 0) {
+                MathJax.typesetPromise([line]).catch((err) => console.log(err.message));
+            }
+        }
+
+        // Function 2: Unlock the line and restore the raw LaTeX strings
+        function editLine(line) {
+            if (line.classList.contains('editing')) return;
+            
+            line.classList.remove('rendered');
+            line.classList.add('editing');
+            line.setAttribute('contenteditable', 'true');
+            
+            // Pull the raw text out of memory and put it back in the view
+            line.innerText = line.dataset.raw || '';
+            line.focus();
+            
+            // Automatically place the cursor at the end of the line
+            const range = document.createRange();
+            const sel = window.getSelection();
+            range.selectNodeContents(line);
+            range.collapse(false); // false means collapse to end
+            sel.removeAllRanges();
+            sel.addRange(range);
+        }
+
+        // Event Listener: Watch for keyboard layout controls
+        notebook.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault(); // Stop a messy standard browser line-break
+                
+                const currentLine = e.target;
+                renderLine(currentLine);
+                
+                // Create a fresh, empty line directly beneath it
+                const newLine = document.createElement('div');
+                newLine.className = 'note-line editing';
+                newLine.setAttribute('contenteditable', 'true');
+                
+                currentLine.parentNode.insertBefore(newLine, currentLine.nextSibling);
+                newLine.focus();
+            }
+        });
+
+        // Event Listener: Click a rendered line to go back into edit mode
+        notebook.addEventListener('click', (e) => {
+            if (e.target.classList.contains('rendered')) {
+                editLine(e.target);
+            }
+        });
+
+        // Event Listener: If a student clicks entirely out of a line, freeze/render it
+        document.addEventListener('focusout', (e) => {
+            if (e.target.classList.contains('note-line')) {
+                // Short buffer to make sure they aren't just clicking another line
+                setTimeout(() => {
+                    if (document.activeElement !== e.target) {
+                        renderLine(e.target);
+                    }
+                }, 150);
+            }
+        });
+    </script>
+</body>
+</html>
